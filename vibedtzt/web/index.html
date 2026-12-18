@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#121418">
+  <title>vibedTZT</title>
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Login -->
+  <section id="login" class="screen hidden">
+    <form id="login-form" class="card">
+      <div class="brand-login">
+        <img src="icons/logo.svg" alt="" width="88" height="88">
+        <div><h1>vibedTZT</h1><p>Sound und Video fürs Theater</p></div>
+      </div>
+      <label>Passwort <input type="password" id="login-pw" autocomplete="current-password" required autofocus></label>
+      <button type="submit" class="primary">Anmelden</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </section>
+
+  <!-- Hauptansicht -->
+  <section id="main" class="screen hidden">
+    <header>
+      <div class="left">
+        <img class="brand" src="icons/favicon.svg" alt="vibedTZT" title="vibedTZT" width="28" height="28">
+        <select id="session-select" title="Session wechseln"></select>
+        <button id="session-menu-btn" class="icon" title="Sessions verwalten">⋯</button>
+        <select id="bank-select" title="Bänke"></select>
+      </div>
+      <nav id="bank-tabs"></nav>
+      <button id="lock-btn" title="Schnell-Schalter auf allen Knöpfen sperren (für alle Geräte)">🔓<span class="txt"> Sperren</span></button>
+      <div class="right">
+        <span id="conn" class="conn" title="Verbindung">●</span>
+        <button id="midi-btn" class="midi-btn" title="MIDI-Controller an diesem Gerät verbinden (USB/Bluetooth am Handy, Tablet oder Laptop)">🎹<span class="txt"> MIDI</span></button>
+        <div class="mode-switch" role="radiogroup" aria-label="Ansicht">
+          <button data-mode="reduced" title="Reduziert: nur Knöpfe und Statusleiste (für Handy und Tablet)">Reduziert</button>
+          <button data-mode="complex" title="Komplex: alle Leisten und Beschriftungen">Komplex</button>
+          <button id="edit-toggle" data-mode="edit" title="Bearbeiten: Knöpfe anlegen und einstellen">✎ Bearbeiten</button>
+        </div>
+        <button id="pool-btn" class="edit-only" title="Medien-Pool: Audio- und Videodateien hochladen und verwalten">♫ Pool</button>
+        <button id="fade-all" class="warn" title="Alle Sounds ausblenden (3 s)">Ausblenden</button>
+        <button id="stop-all" class="danger" title="Alle Sounds sofort stoppen (Esc)">■ Alles stoppen</button>
+      </div>
+    </header>
+
+    <div id="playlist-bar">
+      <div id="again-std" class="again-std bar-sec" data-label="STD-2nd-tip" title="Standard für „Nochmal drücken“ – gilt für alle Knöpfe, die auf „Std“ stehen (für alle Geräte)">
+        <button data-again="stop" title="Standard: nochmal drücken stoppt">■</button>
+        <button data-again="pause" title="Standard: nochmal drücken pausiert / setzt fort">❚❚</button>
+        <button data-again="restart" title="Standard: nochmal drücken springt an den Anfang">⏮</button>
+      </div>
+      <div id="pl-section" class="pl-section bar-sec" data-label="PLAYST">
+      <div class="pl-transport">
+        <button id="pl-prev" title="Zurück: vorherigen Eintrag als Nächstes vormerken (spielt nicht)">⏮</button>
+        <button id="pl-stop" title="Laufenden Playlist-Eintrag stoppen">■</button>
+        <button id="pl-go" class="primary" title="Nächsten Eintrag abspielen (Leertaste)">▶ GO</button>
+        <button id="pl-next" title="Vorwärts: nächsten Eintrag überspringen (spielt nicht)">⏭</button>
+        <button id="pl-rec" title="Aufnahme: jeder gespielte Knopf (Klick, Taste) wird an die Playlist angehängt">⏺</button>
+        <button id="pl-loop" class="pl-toggle" title="Loop: nach dem letzten Eintrag wieder von vorn">🔁</button>
+        <button id="pl-auto" class="pl-toggle" title="Auto: nach dem Ende eines Eintrags automatisch den nächsten starten (nur auf diesem Gerät aktiv)">↪ Auto</button>
+      </div>
+      <div id="pl-items" class="pl-items"></div>
+      <div class="pl-library">
+        <select id="pl-select" title="Gespeicherte Playlist auswählen"></select>
+        <input id="pl-name" type="text" maxlength="80" placeholder="Name" title="Name der Playlist">
+        <button id="pl-save" title="Playlist in der Session speichern (für alle Geräte)">💾</button>
+        <select id="pl-export" title="Playlist exportieren">
+          <option value="">⤓ Export</option>
+          <option value="m3u">M3U-Playlist</option>
+          <option value="txt">Ablaufliste (Text)</option>
+          <option value="json">JSON</option>
+        </select>
+        <button id="pl-clear" title="Playlist leeren (gespeicherte bleibt erhalten)">✕</button>
+        <button id="pl-delete" class="danger-text hidden" title="Gespeicherte Playlist löschen">🗑</button>
+      </div>
+      </div>
+      <div id="layers" class="layers bar-sec" data-label="LAYER" title="Video-Ebenen: Video-Knöpfe gehen auf die ausgewählte Ebene. B liegt über A (teilt sich den Platz mit Live-Knöpfen).">
+        <button id="layer-a" class="layer" data-layer="A" title="Ebene A (unten): Video-Knöpfe ersetzen das laufende Video"><b>A</b><span class="ln">–</span></button>
+        <div class="layer-mix">
+          <select id="layer-mode" title="Wie Ebene B über Ebene A gemischt wird">
+            <option value="over">Überblenden</option>
+            <option value="screen">Screen</option>
+            <option value="add">Addieren</option>
+            <option value="multiply">Multiplizieren</option>
+            <option value="lighten">Aufhellen</option>
+            <option value="difference">Differenz</option>
+            <option value="pip">Bild im Bild</option>
+          </select>
+          <input id="layer-opacity" type="range" min="0" max="100" step="1" title="Deckkraft von Ebene B">
+        </div>
+        <button id="layer-b" class="layer" data-layer="B" title="Ebene B (oben): Video-Knöpfe laufen über A, eigener Loop, ohne Ton"><b>B</b><span class="ln">–</span></button>
+        <button id="layer-save" class="layer-save" title="Komposition speichern: A + B mit Mischmodus als neues Video im Pool (compositions/Session/Bank/A+B.mp4)">💾</button>
+      </div>
+    </div>
+
+    <div id="bank-bar" class="edit-only">
+      <label>Bank <input id="bank-name" type="text"></label>
+      <label>Zeilen <input id="bank-rows" type="number" min="1" max="16"></label>
+      <label>Spalten <input id="bank-cols" type="number" min="1" max="16"></label>
+      <label>Bankfarbe <input id="bank-color" type="color"></label>
+      <span id="kbd-fit" class="kbd-fit" title="Passt das Raster zu den Tastaturzeilen 1–0, Q–P, A–L, Y–M?"></span>
+      <select id="bank-kbd-layout" title="Raster passend zur Tastatur wählen">
+        <option value="">⌨ Raster …</option>
+        <option value="1x10">1 × 10 (1–0)</option>
+        <option value="2x10">2 × 10 (1–0, Q–P)</option>
+        <option value="3x9">3 × 9 (1–9, Q–O, A–L)</option>
+        <option value="4x7">4 × 7 (1–7, Q–U, A–J, Y–M)</option>
+      </select>
+      <button id="bank-keys" title="Knöpfen nach ihrer Position Tasten zuweisen: Zeile 1 → 1 2 3 …, Zeile 2 → Q W E …, Zeile 3 → A S D …, Zeile 4 → Y X C …">⌨<span class="txt"> Tasten zuweisen</span></button>
+      <button id="bank-folder" title="Bank mit den Dateien eines Pool-Ordners füllen">📁<span class="txt"> Aus Ordner</span></button>
+      <button id="bank-colorize" title="Allen Knöpfen der Bank Nuancen der Bankfarbe geben, je Zeile ein eigener Verlauf">🎨<span class="txt"> Farben verteilen</span></button>
+      <button id="bank-add" title="Neue Bank">+<span class="txt"> Bank</span></button>
+      <button id="bank-left" title="Bank nach links">◀</button>
+      <button id="bank-right" title="Bank nach rechts">▶</button>
+      <button id="bank-delete" class="danger-text" title="Bank löschen">🗑<span class="txt"> Bank löschen</span></button>
+    </div>
+
+    <p id="notice" class="notice hidden"></p>
+    <main id="grid"></main>
+    <p id="empty-hint" class="empty-hint hidden"></p>
+  </section>
+
+  <!-- Knopf-Editor -->
+  <aside id="editor" class="panel hidden">
+    <h2>Knopf bearbeiten</h2>
+    <div class="kind-switch" role="radiogroup" aria-label="Art des Knopfs">
+      <button type="button" data-kind="audio" title="Audio-Sample über die Soundkarte">♪ Audio</button>
+      <button type="button" data-kind="video" title="Video im Vollbild auf dem zweiten Bildschirm">🎞 Video</button>
+      <button type="button" data-kind="live" title="Live-Ebene: Kamera, Capture-Karte oder Stream über dem Video">◉ Live</button>
+    </div>
+    <label>Beschriftung <input id="ed-label" type="text" maxlength="60"></label>
+    <label class="no-live">Datei</label>
+    <div class="row file-row no-live">
+      <button id="ed-file" type="button" class="file-btn" title="Datei wählen"></button>
+      <button id="ed-file-clear" type="button" class="icon" title="Datei entfernen">✕</button>
+    </div>
+    <label>Farbe</label>
+    <div class="color-row">
+      <input id="ed-color" type="color" title="Eigene Farbe wählen">
+      <button id="ed-preset-add" type="button" title="Aktuelle Farbe zu den Presets hinzufügen">+ Preset</button>
+      <button id="ed-preset-edit" type="button" title="Presets löschen: danach ein Preset antippen">Presets bearbeiten</button>
+    </div>
+    <p class="hint">Nuancen der Bankfarbe (wie im Raster):</p>
+    <div id="ed-nuances" class="nuances"></div>
+    <p class="hint" id="ed-presets-hint">Eigene Presets:</p>
+    <div id="ed-presets" class="swatches"></div>
+    <div class="live-only live-fields">
+      <label>Quelle
+        <input id="ed-live-source" type="text" list="live-sources" placeholder="/dev/video0 · srt://… · udp://… · test" autocomplete="off">
+      </label>
+      <datalist id="live-sources"></datalist>
+      <p class="hint">Kamera oder HDMI-Capture-Karte am Server (/dev/videoN), Netzwerk-Stream (srt://, udp://, rtsp://, http://) oder „test“ für ein Testbild.</p>
+      <label>Mischart <select id="ed-live-mode"></select></label>
+      <div class="slider-field">
+        <div class="slider-head">
+          <span>Deckkraft</span>
+          <input id="ed-live-opacity-num" type="number" min="0" max="100" step="1" inputmode="decimal">
+          <span class="unit">%</span>
+          <button id="ed-live-opacity-reset" type="button" class="reset" title="Auf 100 % zurücksetzen">↺ 100 %</button>
+        </div>
+        <input id="ed-live-opacity" type="range" min="0" max="1" step="0.01">
+      </div>
+      <div class="live-pip two">
+        <label>Größe <select id="ed-live-size">
+          <option value="0.2">20 %</option><option value="0.25">25 %</option><option value="0.33">33 %</option>
+          <option value="0.4">40 %</option><option value="0.5">50 %</option><option value="0.75">75 %</option></select></label>
+        <label>Position <select id="ed-live-corner">
+          <option value="tl">oben links</option><option value="tr">oben rechts</option><option value="c">Mitte</option>
+          <option value="bl">unten links</option><option value="br">unten rechts</option></select></label>
+      </div>
+      <div class="live-key two">
+        <label>Key-Farbe <input id="ed-live-key" type="color"></label>
+        <label>Toleranz <input id="ed-live-similarity" type="range" min="0.01" max="0.8" step="0.01"></label>
+      </div>
+      <label class="check"><input id="ed-live-mirror" type="checkbox"> Spiegeln (wie ein Spiegelbild, für Kameras)</label>
+      <p class="hint">Die Ebene liegt über dem gerade laufenden Video, ohne Video über Schwarz. Nochmal drücken schaltet sie aus, ein anderer Live-Knopf ersetzt sie. Wechselt das Video, wird die Quelle kurz neu geöffnet.</p>
+      <p id="ed-live-error" class="hint error-text"></p>
+    </div>
+    <div class="slider-field no-live">
+      <div class="slider-head">
+        <span>Lautstärke</span>
+        <input id="ed-volume-num" type="number" min="0" max="200" step="1" inputmode="decimal" title="Lautstärke in Prozent (0–200)">
+        <span class="unit">%</span>
+        <button id="ed-volume-reset" type="button" class="reset" title="Auf 100 % zurücksetzen">↺ 100 %</button>
+      </div>
+      <input id="ed-volume" type="range" min="0" max="2" step="0.01">
+    </div>
+    <div class="slider-field no-live">
+      <div class="slider-head">
+        <span>Speed</span>
+        <input id="ed-speed-num" type="number" min="0.25" max="4" step="0.05" inputmode="decimal" title="Abspielgeschwindigkeit (0,25–4)">
+        <span class="unit">×</span>
+        <button id="ed-speed-reset" type="button" class="reset" title="Auf 1,0× zurücksetzen">↺ 1,0×</button>
+      </div>
+      <input id="ed-speed" type="range" min="0.25" max="4" step="0.01">
+      <p id="ed-video-speed-hint" class="hint video-only">Bei Videos bleibt die Tonhöhe immer erhalten.</p>
+      <label class="check small-check audio-only" title="Tempo ändern, ohne dass der Ton höher oder tiefer wird. Wird beim Speichern einmalig vorberechnet (Rubber Band).">
+        <input id="ed-keep-pitch" type="checkbox"> Tonhöhe beibehalten
+      </label>
+      <p id="ed-keep-pitch-hint" class="hint hidden audio-only">Wird nach jeder Speed-Änderung kurz neu berechnet. Während des Abspielens wirkt eine Speed-Änderung erst beim nächsten Start.</p>
+    </div>
+    <div class="checks no-live">
+      <label class="check"><input id="ed-loop" type="checkbox"> Loop</label>
+      <label class="check" id="ed-stop-others-label"><input id="ed-stop-others" type="checkbox"> <span>Andere stoppen</span></label>
+      <label class="again-row" title="Was passiert, wenn man den Knopf drückt, während er spielt">Nochmal drücken
+        <select id="ed-again">
+          <option value="std">◎ Standard der Session (Std)</option>
+          <option value="stop">■ stoppt</option>
+          <option value="pause">❚❚ pausiert / setzt fort</option>
+          <option value="restart">⏮ springt an den Anfang</option>
+          <option value="multi">＋ startet zusätzlich</option>
+        </select>
+      </label>
+      <label class="check video-only" title="Video ohne Ton abspielen"><input id="ed-mute" type="checkbox"> 🔇 Stumm</label>
+      <label class="check video-only" title="Am Ende bleibt das letzte Bild stehen, statt auf Schwarz zu schalten"><input id="ed-hold" type="checkbox"> Letztes Bild stehen lassen</label>
+      <label class="check video-only" title="Mit Loop: erst vorwärts, dann rückwärts, immer im Wechsel. Wird beim Laden einmalig mit ffmpeg vorbereitet."><input id="ed-pingpong" type="checkbox"> ⇄ Loop vorwärts/rückwärts</label>
+      <label class="check video-only" title="Eigenes Videofenster hält die Datei pausiert bereit: startet ohne Ladezeit, braucht etwa 50–150 MB RAM"><input id="ed-preload" type="checkbox"> ⚡ Video vorladen</label>
+    </div>
+    <div class="two trim-row video-only" title="Abschnitt des Videos: Start ist auch das Vorschaubild. Gilt für Abspielen, Ebene B und gespeicherte Kompositionen.">
+      <label>Start (s) <span class="trim-in"><input id="ed-start" type="number" min="0" step="0.04" placeholder="0">
+        <button id="ed-start-now" type="button" title="Aktuelle Position des laufenden Videos übernehmen">⏱</button></span></label>
+      <label>Ende (s) <span class="trim-in"><input id="ed-end" type="number" min="0" step="0.04" placeholder="Dateiende">
+        <button id="ed-end-now" type="button" title="Aktuelle Position des laufenden Videos übernehmen">⏱</button></span></label>
+    </div>
+    <div class="two no-live">
+      <label>Fade-in (s) <input id="ed-fade-in" type="number" min="0" max="60" step="0.1"></label>
+      <label>Fade-out (s) <input id="ed-fade-out" type="number" min="0" max="60" step="0.1"></label>
+    </div>
+    <div class="midi-row" title="MIDI-Controller am Server (USB oder Bluetooth) lösen diesen Knopf aus">
+      <span class="midi-label">MIDI</span>
+      <span id="ed-midi-text" class="midi-text">–</span>
+      <button id="ed-midi-learn" type="button">Lernen</button>
+      <button id="ed-midi-clear" type="button" class="icon" title="Zuordnung entfernen">✕</button>
+    </div>
+    <p id="ed-midi-hint" class="hint"></p>
+    <div class="midi-row key-row" title="Taste auf der Tastatur, die diesen Knopf auslöst (gilt in der gerade angezeigten Bank)">
+      <span class="midi-label">Taste</span>
+      <span id="ed-key-text" class="keycap-big">–</span>
+      <button id="ed-key-learn" type="button">Lernen</button>
+      <button id="ed-key-clear" type="button" class="icon" title="Zuordnung entfernen">✕</button>
+    </div>
+    <div class="actions">
+      <button id="ed-test" title="Knopf auslösen">▶ Test</button>
+      <button id="ed-duplicate">Duplizieren</button>
+      <button id="ed-delete" class="danger-text">Löschen</button>
+      <button id="ed-close" class="primary">Fertig</button>
+    </div>
+  </aside>
+
+  <!-- Medien-Pool (Popup) -->
+  <div id="pool" class="modal hidden">
+    <div class="modal-box pool-box">
+      <div class="modal-head">
+        <h2>Medien-Pool <span id="pool-summary" class="pool-summary"></span></h2>
+        <button id="pool-x" class="icon" title="Schließen (Esc)">✕</button>
+      </div>
+      <p class="hint">Gemeinsam für alle Sessions. Audio: WAV, FLAC, OGG, MP3, AIFF. Video: MP4, MOV, MKV, WebM, AVI, MPEG.</p>
+      <div id="upload-zone" class="upload-zone">
+        <label class="upload">
+          <input id="pool-upload" type="file" multiple accept=".wav,.flac,.ogg,.oga,.mp3,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi,.mpg,.mpeg,audio/*,video/*">
+          <span>⤒ Dateien …</span>
+        </label>
+        <label class="upload">
+          <input id="pool-upload-dir" type="file" webkitdirectory multiple>
+          <span>⤒ Ordner …</span>
+        </label>
+        <p class="hint">oder Dateien/Ordner hierher ziehen. Die Ordnerstruktur bleibt erhalten.</p>
+      </div>
+      <progress id="pool-progress" class="hidden" max="1" value="0"></progress>
+      <p id="pool-status" class="hint"></p>
+      <div class="picker-tools">
+        <input id="pool-search" type="search" placeholder="Im Pool suchen …" autocomplete="off">
+        <select id="pool-kind" title="Art">
+          <option value="">Alle</option><option value="audio">♪ Audio</option><option value="video">🎞 Video</option>
+        </select>
+        <label class="check"><input id="pool-unused" type="checkbox"> nur unbenutzte</label>
+      </div>
+      <ul id="pool-list"></ul>
+      <div class="pool-foot">
+        <span class="hint">● = in der aktiven Session verwendet</span>
+        <button id="pool-close" class="primary">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bank aus Pool-Ordner füllen (Popup) -->
+  <div id="folder-fill" class="modal hidden">
+    <div class="modal-box folder-box">
+      <div class="modal-head">
+        <h2>Bank aus Ordner füllen</h2>
+        <button id="folder-x" class="icon" title="Schließen (Esc)">✕</button>
+      </div>
+      <p class="hint">Ordner antippen: Für jede Datei entsteht ein Knopf (Audio oder Video), sortiert nach Dateiname, beschriftet mit dem Dateinamen.</p>
+      <div class="folder-opts">
+        <label class="check"><input id="ff-clear" type="checkbox" checked> Bank vorher leeren (sonst nur freie Felder füllen)</label>
+        <label class="check"><input id="ff-sub" type="checkbox"> Unterordner einbeziehen</label>
+        <label class="check"><input id="ff-grid" type="checkbox" checked> Raster passend zur Tastatur wählen</label>
+        <label class="check"><input id="ff-keys" type="checkbox" checked> Tasten automatisch zuweisen</label>
+        <label class="check"><input id="ff-name" type="checkbox" checked> Bank nach dem Ordner benennen</label>
+      </div>
+      <ul id="folder-list" class="picker-list"></ul>
+    </div>
+  </div>
+
+  <!-- Session-Verwaltung -->
+  <aside id="sessions" class="panel hidden">
+    <h2>Sessions</h2>
+    <ul id="session-list"></ul>
+    <form id="session-new" class="row">
+      <input id="session-new-name" type="text" placeholder="Name der neuen Session" required>
+      <button type="submit">+ Anlegen</button>
+    </form>
+    <div class="midi-row" title="Ein MIDI-Signal, das in der aktiven Session sofort alle Sounds stoppt">
+      <span class="midi-label">Alles stoppen per MIDI</span>
+      <span id="stop-midi-text" class="midi-text">–</span>
+      <button id="stop-midi-learn" type="button">Lernen</button>
+      <button id="stop-midi-clear" type="button" class="icon" title="Zuordnung entfernen">✕</button>
+    </div>
+    <div class="actions">
+      <button id="logout" class="danger-text">Abmelden</button>
+      <button id="sessions-close" class="primary">Schließen</button>
+    </div>
+  </aside>
+
+  <!-- Datei-Auswahl (Popup) -->
+  <div id="picker" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2>Datei wählen</h2>
+        <button id="picker-close" class="icon" title="Schließen (Esc)">✕</button>
+      </div>
+      <div class="picker-tools">
+        <input id="picker-search" type="search" placeholder="Suchen im aktuellen Ordner und darunter …" autocomplete="off">
+        <label class="check"><input id="picker-unused" type="checkbox"> nur unbenutzte</label>
+      </div>
+      <nav id="picker-crumbs" class="crumbs"></nav>
+      <ul id="picker-list" class="picker-list"></ul>
+      <p id="picker-info" class="hint"></p>
+    </div>
+  </div>
+
+  <!-- Instrumente des Servers als kleine magische Augen (volle Höhe rechts) -->
+  <aside id="meter" class="hidden">
+    <button id="clip-led" class="clip-led" title="Übersteuerung (antippen zum Zurücksetzen)">CLIP</button>
+    <div class="gauge" data-key="level" title="Ausgangspegel der Soundkarte des Servers (Mittel über 0,5 s)">
+      <span class="g-name">Pegel</span><canvas></canvas><span class="g-val">–</span>
+    </div>
+    <div class="mastervol" title="Lautstärke der Soundkarte am Server">
+      <input id="master-range" type="range" min="0" max="150" step="1" orient="vertical" aria-label="Master-Lautstärke">
+      <button id="hostvol-btn" class="hostvol-btn" title="Lautstärke der Soundkarte am Server"><span id="hostvol-val">…</span></button>
+      <button id="bank-mute" class="mute-toggle bank-mute-side" title="Ganze Bank stummschalten (für alle Geräte)">🔊<span class="txt">Bank</span></button>
+    </div>
+    <div class="gauge" data-key="dsp" title="Mixer-Last: Rechenzeit pro Audioblock (Spitze, Mittel über 5 s). Über 70 % drohen Aussetzer.">
+      <span class="g-name">Mixer</span><canvas></canvas><span class="g-val">–</span>
+    </div>
+    <div class="gauge" data-key="cpu" title="CPU-Auslastung des Servers (Mittel über 5 s)">
+      <span class="g-name">CPU</span><canvas></canvas><span class="g-val">–</span>
+    </div>
+    <div class="gauge" data-key="ram" title="Belegter Arbeitsspeicher des Servers">
+      <span class="g-name">RAM</span><canvas></canvas><span class="g-val">–</span>
+    </div>
+    <div class="gauge" data-key="temp" title="CPU-Temperatur des Servers">
+      <span class="g-name">Temp</span><canvas></canvas><span class="g-val">–</span>
+    </div>
+  </aside>
+
+  <!-- Statusleiste im Modus „Reduziert“: quer rechts, hoch oben -->
+  <aside id="rside" class="hidden">
+    <img class="r-logo" src="icons/favicon.svg" alt="vibedTZT" title="vibedTZT">
+    <div class="mode-switch r-mode" role="radiogroup" aria-label="Ansicht">
+      <button data-mode="reduced" title="Reduziert: nur Knöpfe und Statusleiste">● Reduziert</button>
+      <button data-mode="complex" title="Komplex: alle Leisten und Beschriftungen">Komplex</button>
+      <button data-mode="edit" title="Bearbeiten: Knöpfe anlegen und einstellen">✎ Bearbeiten</button>
+    </div>
+    <nav id="r-banks" class="r-banks" aria-label="Bänke"></nav>
+    <span class="r-lbl r-lbl-layers">Ebenen</span>
+    <button id="r-layer-a" class="r-slot" data-layer="A" title="Ebene A – Clip hierher ziehen spielt ihn auf A, antippen stoppt A">
+      <img class="r-thumb" alt=""><em>A</em><span class="r-time"></span><u><i></i></u></button>
+    <button id="r-layer-b" class="r-slot" data-layer="B" title="Ebene B – Clip hierher ziehen spielt ihn auf B, antippen stoppt B">
+      <img class="r-thumb" alt=""><em>B</em><span class="r-time"></span><u><i></i></u></button>
+    <span class="r-lbl r-lbl-meter">Pegel · Status</span>
+    <div class="r-pz">
+      <button id="r-meter" class="r-meter" title="Pegel der Soundkarte – antippen schaltet den Ton am Server stumm bzw. wieder an">
+        <span class="r-bar"><i></i></span><span class="r-bar"><i></i></span><b class="r-muted">STUMM</b></button>
+      <div id="r-leds" class="r-leds">
+        <p data-led="dsp"><b></b>DSP</p><p data-led="cpu"><b></b>CPU</p><p data-led="ram"><b></b>RAM</p><p data-led="temp"><b></b>TEMP</p>
+        <p data-led="audio"><b></b>AUDIO</p><p data-led="video"><b></b>VIDEO</p><p data-led="net"><b></b>NETZ</p><p data-led="err"><b></b>FEHLER</p>
+      </div>
+    </div>
+    <button id="r-midi" class="r-midi midi-btn" title="MIDI-Controller an diesem Gerät verbinden"><b></b><span>MIDI</span></button>
+    <button id="r-lock" class="r-lock">🔓 Sperren</button>
+    <button id="r-fade" class="warn r-fade">Ausblenden</button>
+    <button id="r-stop" class="danger r-stop">■ Alles stoppen</button>
+  </aside>
+  <div id="r-ghost" class="r-ghost hidden"></div>
+
+  <div id="hostvol" class="hostvol hidden">
+    <h3>Soundkarte am Server</h3>
+    <p class="hint" id="hostvol-name"></p>
+    <div class="hostvol-row">
+      <input id="hostvol-range" type="range" min="0" max="150" step="1">
+      <output id="hostvol-out">–</output>
+    </div>
+    <div class="hostvol-row">
+      <button id="hostvol-mute">🔇 Stumm</button>
+      <button id="hostvol-100">100 %</button>
+      <button id="hostvol-close" class="primary">OK</button>
+    </div>
+    <p class="hint">Über 100 % kann es im Verstärker verzerren. Das Pegel-Auge zeigt das digitale Signal vor dieser Lautstärke.</p>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <!-- Reihenfolge wichtig: gemeinsame Variablen stehen in 01-core.js -->
+  <script src="js/01-core.js"></script>
+  <script src="js/02-grid.js"></script>
+  <script src="js/03-mute-layers.js"></script>
+  <script src="js/04-playlist.js"></script>
+  <script src="js/05-play-edit.js"></script>
+  <script src="js/06-colors.js"></script>
+  <script src="js/07-keyboard-banks.js"></script>
+  <script src="js/08-sessions-pool.js"></script>
+  <script src="js/09-meter.js"></script>
+  <script src="js/10-picker.js"></script>
+  <script src="js/11-reduced.js"></script>
+  <script src="js/12-webmidi.js"></script>
+  <script src="js/13-start.js"></script>
+</body>
+</html>
