@@ -69,9 +69,25 @@ def file_source(path: str, loop: bool = True, speed: float = 1.0) -> str:
     return f"movie={path}:loop={0 if loop else 1},setpts={pts}{tail}"
 
 
-def graph(cfg, base: str = "vid1", live: str = "vid2", src: str | None = None) -> str:
+def image_source(path: str, size: tuple[int, int], corner: bool = False) -> str:
+    """Bild als endloser Quellfilter, unverzerrt eingepasst in ``size`` (Größe des Videos
+    darunter); der Rand ist durchsichtig. ``corner``: unten rechts statt mittig anlegen."""
+    from .images import STREAM
+    return f"movie={path},{fit_filter(size, corner)},{STREAM}"
+
+
+def fit_filter(size: tuple[int, int], corner: bool = False) -> str:
+    w, h = size
+    x, y = ("ow-iw", "oh-ih") if corner else ("(ow-iw)/2", "(oh-ih)/2")
+    return (f"format=rgba,scale={w}:{h}:force_original_aspect_ratio=decrease,"
+            f"pad={w}:{h}:{x}:{y}:color=black@0,setsar=1")
+
+
+def graph(cfg, base: str = "vid1", live: str = "vid2", src: str | None = None,
+          alpha: bool = False) -> str:
     """Filtergraph für ``lavfi-complex``. ``cfg`` ist ein Knopf (Button) mit live_*-Feldern.
     ``src``: Quellfilter im Graphen statt der Spur ``live``.
+    ``alpha``: Quelle hat Transparenz (Bild) – auch die Mischmodi lassen dort A unverändert.
     ``shortest=1``: endet das Video darunter, endet auch die Mischung (sonst liefe sie ewig)."""
     op = max(0.0, min(1.0, float(cfg.live_opacity)))
     pre = (f"{src}," if src else f"[{live}]") + ("hflip," if cfg.live_mirror else "") + "format=yuva420p[l0];"
@@ -80,7 +96,7 @@ def graph(cfg, base: str = "vid1", live: str = "vid2", src: str | None = None) -
         s = max(0.05, min(1.0, float(cfg.live_size)))
         x, y = CORNERS.get(cfg.live_corner, CORNERS["br"])
         return (pre + f"[l0][{base}]scale2ref=w='trunc(main_w*{s:.3f}/2)*2':h='trunc(main_w*{s:.3f}*ih/iw/2)*2'[l1][b];"
-                f"[l1]colorchannelmixer=aa={op:.3f}[l2];[b][l2]overlay=x='{x}':y='{y}':format=auto:shortest=1[vo]")
+                f"[l1]colorchannelmixer=aa={op:.3f}[l2];[b][l2]overlay=x='{x}':y='{y}':format=auto:shortest=1,format=yuv420p[vo]")
     if mode in ("over", "key"):
         key = ""
         if mode == "key":
@@ -88,9 +104,14 @@ def graph(cfg, base: str = "vid1", live: str = "vid2", src: str | None = None) -
             sim = max(0.01, min(1.0, float(cfg.live_similarity)))
             key = f"chromakey=0x{col}:{sim:.3f}:0.08,"
         return (pre + f"[l0][{base}]scale2ref[l1][b];[l1]{key}colorchannelmixer=aa={op:.3f}[l2];"
-                f"[b][l2]overlay=0:0:format=auto:shortest=1[vo]")
+                f"[b][l2]overlay=0:0:format=auto:shortest=1,format=yuv420p[vo]")
     blend = BLEND_MODES.get(mode, "screen")
     # Mischen in RGB, damit Aufhellen/Multiplizieren auch farblich stimmen
+    if alpha:
+        return (pre + f"[l0][{base}]scale2ref[l1][b];[l1]format=yuva420p,split[c][m];[m]alphaextract[al];[c]format=gbrp[l2];"
+                f"[b]format=gbrp,split[b2][b3];[b2][l2]blend=all_mode={blend}:all_opacity={op:.3f}:shortest=1,"
+                f"format=gbrap[mx];[mx][al]alphamerge[ma];"
+                f"[b3][ma]overlay=0:0:format=gbrp:shortest=1,format=yuv420p[vo]")
     return (pre + f"[l0][{base}]scale2ref[l1][b];[l1]format=gbrp[l2];[b]format=gbrp[b2];"
             f"[b2][l2]blend=all_mode={blend}:all_opacity={op:.3f}:shortest=1,format=yuv420p[vo]")
 

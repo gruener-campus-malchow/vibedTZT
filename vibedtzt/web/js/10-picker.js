@@ -11,7 +11,7 @@ function usageCounts() {
 
 function openPicker(current) {
   picker.kind = currentButton()?.kind || "audio";
-  $("#picker h2").textContent = picker.kind === "video" ? "Video wählen" : "Audiodatei wählen";
+  $("#picker h2").textContent = picker.kind === "video" ? "Video oder Bild wählen" : "Audiodatei wählen";
   picker.dir = current ? dirName(current) : (picker.dir || "");
   // Ordner existiert nicht mehr? Dann zur obersten Ebene.
   if (picker.dir && !state.pool.some((f) => f.name.startsWith(picker.dir + "/"))) picker.dir = "";
@@ -38,7 +38,7 @@ function renderPicker() {
   const unused = $("#picker-unused").checked;
   const uses = usageCounts();
   const prefix = picker.dir ? picker.dir + "/" : "";
-  const inDir = state.pool.filter((f) => f.name.startsWith(prefix) && (f.kind || "audio") === (picker.kind || "audio"));
+  const inDir = state.pool.filter((f) => f.name.startsWith(prefix) && fitsKind(f, picker.kind || "audio"));
   const items = [];
 
   if (words.length) {
@@ -90,7 +90,7 @@ function renderPicker() {
       const rel = it.f.name.slice(prefix.length);
       const n = uses.get(it.f.name) || 0;
       li = el("li", { class: it.f.name === picker.current ? "current" : "" },
-        el("span", { class: "ico", textContent: "♪" }),
+        el("span", { class: "ico", textContent: fileIcon(it.f) }),
         el("span", { class: "name" }, ...highlight(baseName(rel), words),
           dirName(rel) && words.length ? el("div", { class: "path" }, ...highlight(dirName(rel) + "/", words)) : null),
         n ? el("span", { class: "meta used", textContent: `● ${n}× benutzt` }) : null,

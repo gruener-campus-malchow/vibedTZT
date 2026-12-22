@@ -21,7 +21,8 @@ from .models import Session
 
 AUDIO_EXTENSIONS = {".wav", ".flac", ".ogg", ".oga", ".mp3", ".aif", ".aiff"}
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mpg", ".mpeg"}
-MEDIA_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+MEDIA_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._ äöüÄÖÜß()+-]+")
 
 
@@ -62,12 +63,16 @@ def is_video(name: str) -> bool:
     return Path(name).suffix.lower() in VIDEO_EXTENSIONS
 
 
+def is_image(name: str) -> bool:
+    return Path(name).suffix.lower() in IMAGE_EXTENSIONS
+
+
 def is_media(name: str) -> bool:
     return Path(name).suffix.lower() in MEDIA_EXTENSIONS
 
 
 def media_kind(name: str) -> str:
-    return "video" if is_video(name) else "audio"
+    return "video" if is_video(name) else "image" if is_image(name) else "audio"
 
 
 def _atomic_write(path: Path, text: str) -> None:

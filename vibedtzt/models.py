@@ -30,7 +30,7 @@ def new_id() -> str:
 
 class Button(BaseModel):
     id: str = Field(default_factory=new_id)
-    # Audio-Sample, Video (zweiter Bildschirm) oder Live-Ebene (Kamera/Stream über dem Video)
+    # Audio-Sample, Video oder Bild (zweiter Bildschirm) oder Live-Ebene (Kamera/Stream über dem Video)
     kind: Literal["audio", "video", "live"] = "audio"
     label: str = ""
     color: str = "#3a6ea5"
@@ -53,6 +53,8 @@ class Button(BaseModel):
     # Video: Start- und Endpunkt in Sekunden (auch für Vorschaubild und Kompositionen)
     start: float = Field(0.0, ge=0.0, le=86400.0)
     end: float | None = Field(None, ge=0.0, le=86400.0)
+    # Nur Bild (Video-Knopf mit Bilddatei): Standzeit in Sekunden, None = bis gestoppt/ersetzt
+    image_time: float | None = Field(None, ge=0.1, le=86400.0)
     fade_in: float = Field(0.0, ge=0.0, le=60.0)
     fade_out: float = Field(0.0, ge=0.0, le=60.0)
     midi: str | None = None  # MIDI-Signal, das diesen Knopf auslöst, z. B. "note:1:60"

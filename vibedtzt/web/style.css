@@ -800,3 +800,11 @@ body.reduced .cell.empty { background: #1b1d22; border: 2px dashed #2a2d33; }
   .r-fade { padding: 8px 0; font-size: 13px; }
   .r-stop { padding: 8px 0; font-size: 13px; }
 }
+
+/* Bild-Knöpfe (Video-Knopf mit Bilddatei): Vorschaubild mit weißem Rand wie ein Foto */
+.btn.kind-image { --p: 1; }
+.btn.kind-image .thumb { border: 5px solid #fff; border-radius: 2px; box-sizing: border-box; }
+@media (max-width: 600px) { .btn.kind-image .thumb { border-width: 3px; } }
+#editor .image-only { display: none; }
+#editor.is-image .image-only { display: flex; flex-direction: column; gap: 4px; }
+#editor.is-image .no-image { display: none !important; }

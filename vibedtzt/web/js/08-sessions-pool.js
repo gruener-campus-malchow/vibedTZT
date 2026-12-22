@@ -125,7 +125,7 @@ function renderPool() {
   for (const bk of state.session?.banks ?? []) for (const b of bk.buttons) if (b.file) used.add(b.file);
 
   const fileItem = (f) => el("li", {},
-    el("span", { class: "name", textContent: (f.kind === "video" ? "🎞 " : "") + baseName(f.name), title: f.name }),
+    el("span", { class: "name", textContent: ((f.kind || "audio") === "audio" ? "" : fileIcon(f) + " ") + baseName(f.name), title: f.name }),
     el("span", { class: "size", textContent: (used.has(f.name) ? "● " : "") + fmtSize(f.size),
       title: used.has(f.name) ? "Wird in der aktiven Session verwendet" : "" }),
     el("button", { class: "danger-text", textContent: "✕", title: "Datei löschen", onclick: () => deletePoolFile(f.name) }),
@@ -200,7 +200,7 @@ function deletePoolFolder(path, count) {
   deleteWithForce(`/api/pool-folder/${encPath(path)}`, "den Ordner");
 }
 
-const MEDIA_RE = /\.(wav|flac|ogg|oga|mp3|aiff?|mp4|m4v|mov|mkv|webm|avi|mpe?g)$/i;
+const MEDIA_RE = /\.(wav|flac|ogg|oga|mp3|aiff?|mp4|m4v|mov|mkv|webm|avi|mpe?g|jpe?g|png|webp|bmp|tiff?)$/i;
 const BATCH_FILES = 8;
 const BATCH_BYTES = 64 * 1024 * 1024;
 
@@ -220,7 +220,7 @@ async function doUpload(items) {
   const audio = items.filter((it) => MEDIA_RE.test(it.path));
   const ignored = items.length - audio.length;
   if (!audio.length) {
-    if (ignored) toast(`Keine Audio- oder Videodateien gefunden (${ignored} andere Dateien ignoriert)`, true);
+    if (ignored) toast(`Keine Audio-, Video- oder Bilddateien gefunden (${ignored} andere Dateien ignoriert)`, true);
     return;
   }
   const total = audio.reduce((s, it) => s + it.file.size, 0);
@@ -258,7 +258,7 @@ async function doUpload(items) {
   }
   localStorage.setItem("rap.openFolders", JSON.stringify([...state.openFolders]));
   let msg = `${saved.length} Datei(en) hochgeladen`;
-  if (ignored) msg += `, ${ignored} Nicht-Audiodatei(en) ignoriert`;
+  if (ignored) msg += `, ${ignored} andere Datei(en) ignoriert`;
   if (skipped.length) msg += `, Fehler: ${skipped.map((s) => `${s.name} (${s.reason})`).join("; ")}`;
   $("#pool-status").textContent = msg;
   if (skipped.length) toast(msg, true);

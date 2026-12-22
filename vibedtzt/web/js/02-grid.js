@@ -67,8 +67,8 @@ function render() {
         cell.append(el("div", { class: "new-choice three" },
           el("button", { class: "new-audio", title: "Neuer Audio-Knopf", onclick: () => createButton(r, c, "audio") },
             el("span", { class: "big", textContent: "♪" }), el("span", { textContent: "Audio" })),
-          el("button", { class: "new-video", title: "Neuer Video-Knopf", onclick: () => createButton(r, c, "video") },
-            el("span", { class: "big", textContent: "🎞" }), el("span", { textContent: "Video" })),
+          el("button", { class: "new-video", title: "Neuer Video- oder Bild-Knopf", onclick: () => createButton(r, c, "video") },
+            el("span", { class: "big", textContent: "🎞" }), el("span", { textContent: "Video/Bild" })),
           el("button", { class: "new-live", title: "Neue Live-Ebene (Kamera, Capture-Karte, Stream)", onclick: () => createButton(r, c, "live") },
             el("span", { class: "big", textContent: "◉" }), el("span", { textContent: "Live" }))));
       }
@@ -175,6 +175,13 @@ function liveSourceName(src) {
   return s ? s.label : src;
 }
 
+// Bild = Video-Knopf mit Bilddatei
+const IMAGE_RE = /\.(jpe?g|png|webp|bmp|tiff?)$/i;
+const isImage = (b) => b?.kind === "video" && !!b.file && IMAGE_RE.test(b.file);
+// Passt eine Pool-Datei zur Knopfart? (Video-Knöpfe nehmen Videos und Bilder)
+const fitsKind = (f, kind) => (f.kind || "audio") === kind || (kind === "video" && f.kind === "image");
+const fileIcon = (f) => (f.kind === "video" ? "🎞" : f.kind === "image" ? "🖼" : "♪");
+
 function buttonTags(b) {
   const t = [];
   if (b.kind === "live") {
@@ -185,13 +192,14 @@ function buttonTags(b) {
     return t;
   }
   if (!b.overlay) t.push(["⛔ Andere", b.kind === "video" ? "Stoppt laufende Audio-Sounds" : "Andere stoppen"]);
-  if (b.volume !== 1) t.push([`🔊 ${Math.round(b.volume * 100)}%`, "Lautstärke"]);
+  const image = isImage(b);
+  if (b.volume !== 1 && !image) t.push([`🔊 ${Math.round(b.volume * 100)}%`, "Lautstärke"]);
   const video = b.kind === "video";
-  if (b.speed !== 1) t.push(video ? [`${+b.speed.toFixed(2)}×`, "Speed"] : b.keep_pitch
+  if (b.speed !== 1 && !image) t.push(video ? [`${+b.speed.toFixed(2)}×`, "Speed"] : b.keep_pitch
     ? [`${+b.speed.toFixed(2)}× ♪`, "Speed, Tonhöhe bleibt"]
     : [`${+b.speed.toFixed(2)}×`, "Speed (mit Tonhöhe)"]);
-  if (video && b.mute) t.push(["🔇 stumm", "Video ohne Ton"]);
-  if (video && b.preload && b.file) t.push(["⚡", "Video vorgeladen (startet ohne Ladezeit); blass = wird gerade geladen", "preload"]);
+  if (video && b.mute && !image) t.push(["🔇 stumm", "Video ohne Ton"]);
+  if (video && b.preload && b.file) t.push(["⚡", "Vorgeladen (startet ohne Ladezeit); blass = wird gerade geladen", "preload"]);
   if (b.fade_in > 0) t.push([`↗ ${+b.fade_in.toFixed(1)}s`, "Fade-in"]);
   if (b.fade_out > 0) t.push([`↘ ${+b.fade_out.toFixed(1)}s`, "Fade-out"]);
   if (b.midi) t.push([`🎹 ${midiText(b.midi, true)}`, `MIDI: ${midiText(b.midi)}`]);
@@ -201,9 +209,10 @@ function buttonTags(b) {
 function makeButton(b) {
   const tags = buttonTags(b);
   const info = b.kind !== "live" && b.file ? mediaFor(b.file) : null;
-  const dur = info?.duration ? info.duration / (b.speed || 1) : null;
+  const image = isImage(b);
+  const dur = image ? b.image_time : info?.duration ? info.duration / (b.speed || 1) : null;
   const btn = el("button", {
-    class: `btn kind-${b.kind || "audio"}` + (b.key ? " has-key" : "") + (info?.thumb ? ` has-thumb thumb-${info.kind}` : "") + ((b.kind === "live" ? b.live_source : b.file) ? "" : " nofile") + (state.selected === b.id && state.editing ? " selected" : ""),
+    class: `btn kind-${b.kind || "audio"}` + (image ? " kind-image" : "") + (b.key ? " has-key" : "") + (info?.thumb ? ` has-thumb thumb-${info.kind === "image" ? "video" : info.kind}` : "") + ((b.kind === "live" ? b.live_source : b.file) ? "" : " nofile") + (state.selected === b.id && state.editing ? " selected" : ""),
     style: `--c:${b.color}`,
     title: [b.label || (b.kind === "live" ? (b.live_source || "Keine Live-Quelle") : b.file ? baseName(b.file) : "Keine Datei zugeordnet"),
       b.kind === "live" ? b.live_source : b.file, ...tags.map((t) => t[1] + ": " + t[0])]
@@ -211,7 +220,7 @@ function makeButton(b) {
     dataset: { id: b.id },
   },
     ...(info?.thumb ? [el("img", { class: "thumb", alt: "", draggable: false,
-      src: `/api/thumb/${encPath(b.file)}` + (b.kind === "video" && b.start > 0 ? `?t=${(+b.start).toFixed(3)}` : ""),
+      src: `/api/thumb/${encPath(b.file)}` + (b.kind === "video" && !image && b.start > 0 ? `?t=${(+b.start).toFixed(3)}` : ""),
       onerror: (e) => e.target.remove() })] : []),
     el("span", { class: "progress" }),
     makeGrip(b),
@@ -222,7 +231,8 @@ function makeButton(b) {
       : b.file ? baseName(b.file).replace(/\.[^.]+$/, "") : "—") }),
     el("span", { class: "time" }),
     el("span", { class: "quick" },
-      el("span", { class: "dur", textContent: dur ? fmtTime(dur) : "", title: dur ? `Spieldauer ${fmtTime(dur)}` : "" }),
+      el("span", { class: "dur", textContent: dur ? fmtTime(dur) : image ? "∞" : "",
+        title: image ? (dur ? `Standzeit ${fmtTime(dur)}` : "Bleibt stehen, bis es gestoppt oder ersetzt wird") : dur ? `Spieldauer ${fmtTime(dur)}` : "" }),
       el("span", { class: "fname", textContent: b.kind === "live" ? (b.live_source ? "◉ " + b.live_source : "keine Quelle")
         : b.file ? baseName(b.file) : "keine Datei" }),
       ...quickSwitches(b)),
@@ -284,7 +294,7 @@ function refreshGrips() {
 // Schnell-Schalter in der unteren Leiste des Knopfs (Loop, Pingpong, Standbild, Stumm)
 function quickSwitches(b) {
   if (b.kind === "live") return [];
-  const video = b.kind === "video";
+  const video = b.kind === "video", image = isImage(b);
   const sw = (cls, on, title, action) => el("span", {
     class: `q ${cls}` + (on ? " on" : ""), title,
     onpointerdown: (ev) => {
@@ -293,9 +303,9 @@ function quickSwitches(b) {
       action();
     },
   });
-  const list = [sw("q-loop", b.loop, b.loop ? "Loop an – antippen zum Ausschalten" : "Loop aus – antippen zum Einschalten",
+  const list = image ? [] : [sw("q-loop", b.loop, b.loop ? "Loop an – antippen zum Ausschalten" : "Loop aus – antippen zum Einschalten",
     () => quickToggle(b, "loop"))];
-  if (video) {
+  if (video && !image) {
     const pp = b.loop && b.pingpong;
     list.push(sw("q-pp", pp,
       pp ? "Loop vorwärts/rückwärts an (blass = wird noch vorbereitet)" : "Loop vorwärts/rückwärts einschalten (schaltet Loop mit ein)",
@@ -303,12 +313,17 @@ function quickSwitches(b) {
     list.push(sw("q-hold", b.hold_last_frame, b.hold_last_frame ? "Letztes Bild bleibt stehen – antippen zum Ausschalten"
       : "Letztes Bild stehen lassen", () => quickToggle(b, "hold_last_frame")));
   }
+  if (image && !b.image_time) {
+    list.push(sw("q-again again-stop", true, "Nochmal drücken: stoppt (Bild ohne Standzeit)",
+      () => toast("Ein Bild ohne Standzeit wird mit „Nochmal drücken“ immer gestoppt")));
+    return list;
+  }
   const mode = b.toggle ? (b.again || "std") : "multi";
   const eff = mode === "std" ? againDefault() : mode;
   list.push(sw(`q-again again-${eff}` + (mode === "std" ? " is-std" : ""), true,
     (mode === "std" ? `Std – Standard der Session: ${AGAIN_TITLES[eff]}` : AGAIN_TITLES[mode])
       + "\nAntippen wechselt: Std → Stopp → Pause → An den Anfang", () => quickAgain(b)));
-  list.push(sw("mute", false, "Diesen Knopf stummschalten (für alle Geräte)", () => toggleMute(b.id)));
+  if (!image) list.push(sw("mute", false, "Diesen Knopf stummschalten (für alle Geräte)", () => toggleMute(b.id)));
   return list;
 }
 const AGAIN_TITLES = {

@@ -117,6 +117,7 @@ function chooseFile(file) {
   }
   editField("file", file);
   updateFileButton(file);
+  if (b) showKind(b);
 }
 $("#ed-file").addEventListener("click", () => openPicker(currentButton()?.file));
 $("#ed-file-clear").addEventListener("click", () => chooseFile(null));
@@ -198,6 +199,11 @@ $("#ed-again").addEventListener("change", (e) => {
 $("#ed-fade-in").addEventListener("change", (e) => editField("fade_in", Math.max(0, num(e) || 0)));
 $("#ed-fade-out").addEventListener("change", (e) => editField("fade_out", Math.max(0, num(e) || 0)));
 // Start/Ende (Video): leer = Dateianfang bzw. -ende
+$("#ed-image-time").addEventListener("change", (e) => {
+  const v = num(e);
+  editField("image_time", v > 0 ? clamp(v, 0.1, 86400) : null);
+  if (!(v > 0)) e.target.value = "";
+});
 $("#ed-start").addEventListener("change", (e) => editField("start", Math.max(0, num(e) || 0)));
 $("#ed-end").addEventListener("change", (e) => {
   const v = e.target.value === "" ? null : Math.max(0, num(e));

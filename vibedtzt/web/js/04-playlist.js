@@ -179,7 +179,7 @@ $("#pl-export").addEventListener("change", (e) => {
   const rows = state.pl.items.map((id, i) => {
     const b = findButton(id);
     const info = b?.file ? state.media.get(b.file) : null;
-    const dur = info && info !== "pending" && info.duration ? info.duration / (b.speed || 1) : null;
+    const dur = isImage(b) ? b.image_time : info && info !== "pending" && info.duration ? info.duration / (b.speed || 1) : null;
     return { pos: i + 1, label: plLabel(id), bank: plBankOf(id)?.name || "", kind: b?.kind || "", key: b?.key || "",
       file: b?.kind === "live" ? null : b?.file || null, live_source: b?.kind === "live" ? b.live_source : undefined,
       duration: dur ? Math.round(dur * 10) / 10 : null, loop: !!b?.loop };

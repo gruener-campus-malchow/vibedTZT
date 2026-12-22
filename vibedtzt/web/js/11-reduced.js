@@ -50,7 +50,7 @@ function updateRSide() {
     const b = cur ? findButton(cur) : null;
     slot.classList.toggle("busy", !!cur);
     const img = slot.querySelector(".r-thumb");
-    const src = b?.file && mediaFor(b.file)?.thumb ? `/api/thumb/${encPath(b.file)}` + (b.start > 0 ? `?t=${(+b.start).toFixed(3)}` : "") : "";
+    const src = b?.file && mediaFor(b.file)?.thumb ? `/api/thumb/${encPath(b.file)}` + (b.start > 0 && !isImage(b) ? `?t=${(+b.start).toFixed(3)}` : "") : "";
     if ((img.getAttribute("src") || "") !== src) src ? img.setAttribute("src", src) : img.removeAttribute("src");
     slot.style.background = b ? (b.color || "#1e2026") : "";
     const v = cur ? state.voices.filter((x) => x.button === cur).pop() : null;
@@ -60,7 +60,7 @@ function updateRSide() {
       frac = Math.min(1, pos / v.duration);
       const sp = b?.speed || 1;
       txt = v.loop ? `⟳ ${fmtTime(pos / sp)}` : fmtTime((v.duration - pos) / sp);
-    } else if (cur) txt = b?.kind === "live" ? "◉" : "";
+    } else if (cur) txt = b?.kind === "live" ? "◉" : isImage(b) ? "∞" : "";
     slot.querySelector("u i").style.width = `${frac * 100}%`;
     slot.querySelector(".r-time").textContent = txt;
     slot.title = (cur ? `Ebene ${slot.dataset.layer}: ${plLabel(cur)} – antippen stoppt` : `Ebene ${slot.dataset.layer} ist frei`) +

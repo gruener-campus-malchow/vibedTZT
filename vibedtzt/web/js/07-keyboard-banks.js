@@ -197,7 +197,7 @@ function fillBankFromFolder(path) {
     const [row, col] = free[i];
     const k = $("#ff-keys").checked ? keyFor(row, col) : null;
     bk.buttons.push({
-      id: newId(), kind: f.kind === "video" ? "video" : "audio",
+      id: newId(), kind: fitsKind(f, "video") ? "video" : "audio",
       label: baseName(f.name).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim(),
       color: pal[row]?.[col] ?? bk.color, file: f.name, row, col, volume: 1, speed: 1, loop: false,
       keep_pitch: false, overlay: true, toggle: true, fade_in: 0, fade_out: 0, midi: null,

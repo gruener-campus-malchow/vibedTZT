@@ -571,6 +571,9 @@ class VideoPlayer:
             name, data = msg.get("name"), msg.get("data")
             if name == "time-pos" and data is not None and mine:
                 self.position = float(data)
+                if cur.get("fade_end") and not cur["fading"] and self.position >= cur["length"] - cur["fade_end"]:
+                    fade, cur["fade_end"], cur["ending"] = cur["fade_end"], 0.0, True
+                    threading.Thread(target=self._fade_before_end, args=(cur, fade), daemon=True).start()
             elif name == "duration" and data is not None and mine:
                 self.duration = float(data)
             elif name == "eof-reached" and data and mine:
@@ -635,20 +638,28 @@ class VideoPlayer:
                 deck.mpv.set("volume", 0)
                 deck.mpv.set("brightness", -100)
                 if deck.dirty:
-                    deck.mpv.command("seek", deck.t0, "absolute+exact")
+                    path = parse_spec(deck.path)[0]
+                    if path.startswith("av://"):  # Bildstrom: nicht spulbar, neu laden
+                        deck.mpv.command("loadfile", path, "replace")
+                    else:
+                        deck.mpv.command("seek", deck.t0, "absolute+exact")
                     deck.dirty = False
         except MpvError:
             pass
 
     def play(self, path: str, button: str, volume: float = 1.0, speed: float = 1.0, loop: bool = False,
              fade_in: float = 0.0, hold: bool = False, mute: bool = False,
-             start: float = 0.0, end: float | None = None) -> None:
+             start: float = 0.0, end: float | None = None, image: bool = False, fade_end: float = 0.0) -> None:
+        """``image``: ``path`` ist ein endloser Bildstrom, ``end`` die Standzeit; ``fade_end``
+        blendet so viele Sekunden vor ihrem Ende aus."""
         spec = trim_spec(path, start, end)
         with self._lock:
             self._ensure(restart_if_changed=self.current is None)
             deck = self.decks.get(button)
             if not (deck and deck.path == spec and deck.alive() and not deck.failed):
                 deck = self.main
+            elif image and deck.dirty:
+                deck = self.main  # läuft gerade; Bildströme lassen sich nicht zurückspulen
             self._gen += 1
             gen = self._gen
             vol = max(0.0, min(200.0, volume * 100))
@@ -668,7 +679,9 @@ class VideoPlayer:
                 self._live_detach(self.live_deck)  # Kamera erst freigeben, dann neu öffnen
             self.position, self.duration = 0.0, 0.0
             self.current = {"button": button, "deck": deck, "loop": loop, "fading": False, "hold": hold,
-                            "volume": vol, "started": time.monotonic(), "preloaded": not deck.main}
+                            "volume": vol, "started": time.monotonic(), "preloaded": not deck.main,
+                            "image": image, "length": end if image else None,
+                            "fade_end": min(fade_end, end) if image and end else 0.0}
             self._show(deck)
             if deck.main:
                 deck.black = False
@@ -748,6 +761,11 @@ class VideoPlayer:
             deck = self.current["deck"]
         self._fade(gen, deck, fade_out, (0, -100), (vol, 0), then_stop=True)
 
+    def _fade_before_end(self, cur: dict, fade: float) -> None:
+        with self._lock:
+            if self.current is cur and not cur["fading"]:
+                self.stop(fade)
+
     def _stop_now(self) -> None:
         c, self.current = self.current, None
         deck = c["deck"] if c else self.main
@@ -813,11 +831,23 @@ class VideoPlayer:
             d = self.live_deck
             if d and d.alive() and d.live_track:
                 try:
-                    d.mpv.set("lavfi-complex", graph_fn(f"vid{d.live_base}", f"vid{d.live_track}"))
+                    d.mpv.set("lavfi-complex", self._live_graph(d, graph_fn, f"vid{d.live_track}"))
                     if self.live.get("in_graph"):
                         self.live["t0"] = time.monotonic()  # Quellfilter beginnt von vorn
                 except MpvError as e:
                     self.live_error = str(e)
+
+    @staticmethod
+    def _live_graph(deck: Deck, graph_fn: Callable, live: str) -> str:
+        """Filtergraph; Bilder (``graph_fn.sized``) brauchen dazu die Größe des Videos darunter."""
+        base = f"vid{deck.live_base}"
+        if not getattr(graph_fn, "sized", False):
+            return graph_fn(base, live)
+        size = None
+        for t in deck.mpv.command("get_property", "track-list") or []:
+            if t.get("type") == "video" and t.get("id") == deck.live_base and t.get("demux-w") and t.get("demux-h"):
+                size = (t["demux-w"], t["demux-h"])
+        return graph_fn(base, live, size)
 
     def set_live_clip(self, button: str, duration: float | None, loop: bool, speed: float) -> None:
         """Laufzeit-Infos der Datei auf Ebene B (für den Fortschrittsbalken)."""
@@ -892,7 +922,7 @@ class VideoPlayer:
                 base = 1
             if lv.get("in_graph"):
                 deck.live_base, deck.live_track = base, IN_GRAPH
-                mpv.set("lavfi-complex", lv["graph"](f"vid{base}", ""))
+                mpv.set("lavfi-complex", self._live_graph(deck, lv["graph"], ""))
                 lv["t0"] = time.monotonic()  # Quellfilter beginnt von vorn
                 self.live_deck = deck
                 self.live_error = None
@@ -947,8 +977,11 @@ class VideoPlayer:
         c, lv = self.current, self.live
         out = []
         if c:
+            # Bild: Dauer = Standzeit (0 = unbegrenzt). Das Ausblenden an ihrem Ende gehört noch dazu.
+            duration = (c.get("length") or 0.0) if c.get("image") else self.duration
             out.append({"voice": -1, "button": c["button"], "position": round(self.position, 2),
-                        "duration": round(self.duration, 2), "loop": c["loop"], "fading": c["fading"], "video": True, "layer": "A",
+                        "duration": round(duration, 2), "loop": c["loop"],
+                        "fading": c["fading"] and not c.get("ending"), "video": True, "layer": "A",
                         "paused": bool(c.get("paused"))})
         if lv:
             clip = lv.get("clip")  # Datei auf Ebene B: Position aus der Laufzeit geschätzt

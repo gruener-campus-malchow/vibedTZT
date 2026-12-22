@@ -1,6 +1,7 @@
 """Vorschaubilder und Spieldauer für Pool-Dateien (über ffmpeg/ffprobe).
 
 - Video: das erste Bild bzw. das Bild am Startpunkt des Knopfs.
+- Bild: das Bild selbst (EXIF-Ausrichtung angewendet).
 - Audio: eingebettetes Cover, sonst eine Wellenform (weiß auf transparent).
 
 Ergebnisse liegen in ``data/cache/thumbs/`` und gelten, solange sich Größe und
@@ -16,6 +17,8 @@ import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from .storage import is_image
 
 log = logging.getLogger(__name__)
 
@@ -41,13 +44,31 @@ def probe(src: Path) -> dict:
         duration = float(data.get("format", {}).get("duration"))
     except (TypeError, ValueError):
         duration = None
+    if is_image(src.name):
+        duration = None  # ffprobe meldet für JPEG 0,04 s
     return {"duration": duration, "video": bool(video), "cover": bool(pics),
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
 
 
+def frame_size(src: Path) -> tuple[int, int]:
+    """Breite und Höhe des Bildes, wie ffmpeg es ausgibt (Drehung von Handyvideos beachtet)."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", str(src), "-frames:v", "1",
+                        "-c:v", "pgm", "-pix_fmt", "gray", "-f", "image2pipe", "-"], capture_output=True, timeout=30)
+    try:
+        w, h = r.stdout[:40].split()[1:3]
+        return int(w), int(h)
+    except (ValueError, IndexError):
+        return 1920, 1080
+
+
 def make_thumb(src: Path, dst: Path, info: dict, t: float = 0.0) -> None:
     tmp = dst.with_name(dst.stem + ".part" + dst.suffix)
-    if info["video"]:
+    if is_image(src.name):
+        from .images import orient_filter
+        args = FF + ["-noautorotate", "-i", str(src), "-frames:v", "1",
+                     "-vf", f"{orient_filter(src)}scale={THUMB_WIDTH}:-2,format=gbrap,premultiply=inplace=1,format=rgb24",
+                     str(tmp)]
+    elif info["video"]:
         args = FF + ["-ss", f"{max(0.0, t):.3f}", "-i", str(src), "-frames:v", "1", "-an",
                      "-vf", f"scale={THUMB_WIDTH}:-2", str(tmp)]
     elif info["cover"]:
@@ -109,7 +130,7 @@ class MediaCache:
                 except (RuntimeError, subprocess.TimeoutExpired) as e:
                     log.info("Kein Vorschaubild für %s: %s", src.name, e)
             out = {"duration": p["duration"], "thumb": thumb,
-                   "kind": "video" if p["video"] else ("cover" if p["cover"] else "wave")}
+                   "kind": "image" if is_image(src.name) else "video" if p["video"] else ("cover" if p["cover"] else "wave")}
             meta.write_text(json.dumps(out))
             return out
         except (OSError, ValueError, subprocess.TimeoutExpired) as e:

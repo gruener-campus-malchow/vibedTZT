@@ -12,9 +12,10 @@ import time
 from .engine import AudioEngine, stretch
 from .models import Button, Session
 from . import live as livemod
+from .images import ImageCache, stream_url
 from .media import TrimCache
 from .pingpong import PingPongCache
-from .storage import Storage
+from .storage import Storage, is_image
 from .video import MpvError, VideoPlayer, trim_spec
 
 log = logging.getLogger(__name__)
@@ -23,6 +24,8 @@ log = logging.getLogger(__name__)
 CUT_FADE = 0.05
 # Trennzeichen für gestretchte Varianten im Sample-Cache: "datei.wav@x1.5000"
 STRETCH_SEP = "@x"
+# Schlüssel eines Bildes auf Ebene B (VideoPlayer.live["url"])
+IMAGE_KEY = "image:"
 
 
 class Player:
@@ -48,6 +51,7 @@ class Player:
         self.layer_opacity = 1.0
         self._layer_timer: threading.Timer | None = None
         self.trims = TrimCache(storage.root / "cache" / "trim")
+        self.images = ImageCache(storage.root / "cache" / "image")
         self.composing: str | None = None   # Datei, die gerade als Komposition gerechnet wird
         self.compose_error: str | None = None
 
@@ -82,7 +86,7 @@ class Player:
                             log.warning("Live-Ebene: %s", e)
                     continue
                 if b.kind == "video" and self.video:
-                    self.video.update(b.id, b.volume, b.speed, b.loop, b.mute or self.is_muted(b.id))
+                    self._update_video(b)
                     continue
                 if b.id in playing:
                     for v in self.engine.active():
@@ -169,6 +173,25 @@ class Player:
         return path, False
 
     @staticmethod
+    def _is_image(b: Button) -> bool:
+        return b.kind == "video" and bool(b.file) and is_image(b.file)
+
+    def _image(self, b: Button) -> tuple[Path, Path]:
+        """Vorbereitete Kopien (Ebene A, Ebene B) des Bildes eines Knopfs."""
+        path = self.storage.pool_path(b.file)
+        if not path.is_file():
+            raise LookupError(f"Bild {b.file} fehlt im Pool")
+        try:
+            return self.images.get(path)
+        except RuntimeError as e:
+            raise LookupError(f"Bild {b.file} ist nicht lesbar: {e}") from e
+
+    def _update_video(self, b: Button) -> None:
+        if self._is_image(b):
+            return  # Lautstärke, Speed und Loop gelten nicht für Bilder
+        self.video.update(b.id, b.volume, b.speed, b.loop, b.mute or self.is_muted(b.id))
+
+    @staticmethod
     def _trim(b: Button, is_pp: bool = False) -> tuple[float, float | None]:
         """Start/Ende eines Video-Knopfs (nicht für die vorbereitete Pingpong-Fassung)."""
         if is_pp:
@@ -184,6 +207,16 @@ class Player:
         items, pp_wanted, pp_ready = [], [], set()
         for b in self.session.video_buttons() if self.session else ():
             if not b.file:
+                continue
+            if self._is_image(b):
+                try:
+                    flat, _ = self._image(b)
+                except (LookupError, ValueError) as e:
+                    log.warning("%s", e)
+                    self.load_errors[b.file] = str(e)
+                    continue
+                if b.preload:
+                    items.append((b.id, trim_spec(stream_url(flat), 0.0, b.image_time)))
                 continue
             try:
                 path, is_pp = self._video_path(b)
@@ -260,7 +293,7 @@ class Player:
         if self.video and self.video.current:
             b = self.session.find_button(self.video.current["button"]) if self.session else None
             if b:
-                self.video.update(b.id, b.volume, b.speed, b.loop, b.mute or self.is_muted(b.id))
+                self._update_video(b)
 
     def set_locked(self, locked: bool) -> None:
         with self._lock:
@@ -340,8 +373,11 @@ class Player:
         on_b = self.video.live and self.video.live["button"] == b.id
         if on_b or (self.layer_target == "B" and not self.video.is_playing(b.id)):
             return self._press_video_b(b)
-        if b.toggle and self.video.is_playing(b.id):
-            again = self._again(b)
+        image = self._is_image(b)
+        again = self._again(b)
+        if image and not b.image_time:
+            again = "stop"  # Bild ohne Standzeit: Pause oder Neustart wären nicht zu sehen
+        if b.toggle and self.video.is_playing(b.id) and not (image and again == "restart"):
             try:
                 if again == "pause":
                     paused = not self.video.is_paused(b.id)
@@ -356,6 +392,16 @@ class Player:
             return "stopped"
         if not b.file:
             raise LookupError("Dem Knopf ist keine Datei zugeordnet")
+        if image:
+            flat, _ = self._image(b)
+            if not b.overlay:
+                self.engine.stop_all(CUT_FADE)
+            try:
+                self.video.play(stream_url(flat), b.id, fade_in=b.fade_in, end=b.image_time, image=True,
+                                fade_end=b.fade_out)
+            except MpvError as e:
+                raise LookupError(f"Bild: {e}") from e
+            return "started"
         path, is_pp = self._video_path(b)
         if not path.is_file():
             raise LookupError(f"Video {b.file} fehlt im Pool")
@@ -396,6 +442,12 @@ class Player:
 
     def _layer_graph(self, src: str):
         cfg = livemod.layer_cfg(self.layer_mode, self.layer_opacity)
+        if src.startswith(IMAGE_KEY):
+            def sized(base, live, size=None):
+                img = livemod.image_source(src[len(IMAGE_KEY):], size or (1920, 1080), corner=cfg.live_mode == "pip")
+                return livemod.graph(cfg, base, live, src=img, alpha=True)
+            sized.sized = True
+            return sized
         return lambda base, live: livemod.graph(cfg, base, live, src=src)
 
     def _press_video_b(self, b: Button) -> str:
@@ -405,6 +457,8 @@ class Player:
             return "stopped"
         if not b.file:
             raise LookupError("Dem Knopf ist keine Datei zugeordnet")
+        if self._is_image(b):
+            return self._press_image_b(b)
         path, is_pp = self._video_path(b)
         if not path.is_file():
             raise LookupError(f"Video {b.file} fehlt im Pool")
@@ -429,11 +483,29 @@ class Player:
         if not b.loop and not b.hold_last_frame:
             # Ohne Loop: nach der Laufzeit Ebene B wieder ausblenden
             if dur:
-                t = threading.Timer(dur / (b.speed or 1.0) + 0.1, self._layer_end, args=(b.id,))
-                t.daemon = True
-                self._layer_timer = t
-                t.start()
+                self._start_layer_timer(b.id, dur / (b.speed or 1.0) + 0.1)
         return "started"
+
+    def _press_image_b(self, b: Button) -> str:
+        _, alpha = self._image(b)
+        if not b.overlay:
+            self.engine.stop_all(CUT_FADE)
+        src = f"{IMAGE_KEY}{alpha}"
+        try:
+            self.video.live_on(b.id, src, self._layer_graph(src), in_graph=True)
+        except MpvError as e:
+            raise LookupError(f"Ebene B: {e}") from e
+        self._cancel_layer_timer()
+        self.video.set_live_clip(b.id, b.image_time, False, 1.0)
+        if b.image_time:
+            self._start_layer_timer(b.id, b.image_time)
+        return "started"
+
+    def _start_layer_timer(self, button_id: str, seconds: float) -> None:
+        t = threading.Timer(seconds, self._layer_end, args=(button_id,))
+        t.daemon = True
+        self._layer_timer = t
+        t.start()
 
     def _cancel_layer_timer(self) -> None:
         if self._layer_timer:
@@ -482,10 +554,12 @@ class Player:
                 raise LookupError("Live-Quellen auf Ebene B lassen sich nicht speichern")
             if ab and (ab.kind != "video" or not ab.file):
                 ab = None
-            b_path, b_pp = self._video_path(bb)
-            b_s, b_e = self._trim(bb, b_pp)
-            a_path, a_pp = self._video_path(ab) if ab else (None, False)
-            a_s, a_e = self._trim(ab, a_pp) if ab else (0.0, None)
+            a_img, b_img = bool(ab) and self._is_image(ab), self._is_image(bb)
+            b_path, b_pp = (self._image(bb)[1], False) if b_img else self._video_path(bb)
+            b_s, b_e = (0.0, None) if b_img else self._trim(bb, b_pp)
+            a_path, a_pp = (self._image(ab)[0], False) if a_img else self._video_path(ab) if ab else (None, False)
+            a_s, a_e = self._trim(ab, a_pp) if ab and not a_img else (0.0, None)
+            a_time, b_time = ab.image_time if a_img else None, bb.image_time if b_img else None
             cfg = livemod.layer_cfg(self.layer_mode, self.layer_opacity)
             stem = lambda f: Path(f).stem  # noqa: E731
             fname = f"{stem(ab.file) if ab else 'Schwarz'}+{stem(bb.file)}.mp4"
@@ -499,6 +573,8 @@ class Player:
                 n += 1
             self.composing, self.compose_error = rel, None
             b_loop, b_speed, b_hold = bb.loop, bb.speed, bb.hold_last_frame
+            if b_img:  # ohne Standzeit bleibt das Bild bis zum Ende
+                b_loop, b_speed, b_hold = False, 1.0, b_time is None
 
         def run():
             err = None
@@ -506,7 +582,15 @@ class Player:
                 bp = b_path
                 if b_s or b_e:
                     bp = self.trims.get(b_path, b_s, b_e, wait=True) or b_path
-                if a_path is not None:
+                if a_img or (b_img and a_path is None):
+                    # Bild unten bzw. Bild über Schwarz: Länge = Standzeit, sonst B, sonst 10 s
+                    from .media import probe
+                    dur = a_time or b_time or (None if b_img else probe(bp)["duration"]) or 10.0
+                    if a_img and not a_time and not b_img and not b_loop:
+                        dur /= b_speed or 1.0
+                    a_in = (["-loop", "1", "-framerate", "25", "-t", f"{dur:.3f}", "-i", str(a_path)] if a_img else
+                            ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "color=c=black:s=1920x1080:r=25"])
+                elif a_path is not None:
                     a_in = ["-ss", f"{a_s:.3f}"] + (["-to", f"{a_e:.3f}"] if a_e else []) + ["-i", str(a_path)]
                 else:
                     from .media import probe
@@ -514,17 +598,22 @@ class Player:
                     if not b_loop:
                         dur = dur / (b_speed or 1.0)
                     a_in = ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "color=c=black:s=1920x1080:r=25"]
-                b_in = (["-stream_loop", "-1"] if b_loop else []) + ["-i", str(bp)]
+                b_in = (["-loop", "1", "-framerate", "25"] if b_img else ["-stream_loop", "-1"] if b_loop else []) + ["-i", str(bp)]
                 sp = max(0.1, min(4.0, float(b_speed or 1.0)))
                 vanish = a_path is not None and not b_loop and not b_hold
-                g = livemod.graph(cfg, "a1" if vanish else "0:v", "bsrc")
+                g = livemod.graph(cfg, "a1" if vanish else "0:v", "bsrc", alpha=b_img)
                 if vanish:
                     # Wie live: B ohne Loop und ohne „Letztes Bild“ verschwindet nach seinem Ende
                     from .media import probe
-                    b_dur = (probe(bp)["duration"] or 0.0) / sp
+                    b_dur = b_time or (probe(bp)["duration"] or 0.0) / sp
                     g = ("[0:v]split[a1][a2];" + g.replace("[vo]", "[mix]") +
                          f";[mix][a2]overlay=0:0:enable='gte(t,{b_dur:.3f})':shortest=1[vo]")
-                pre = f"[1:v]setpts=PTS/{sp:.4f}" + ("" if b_loop else ",tpad=stop=-1:stop_mode=clone") + "[bsrc];"
+                if b_img:
+                    from .media import frame_size
+                    size = frame_size(a_path) if a_path is not None else (1920, 1080)
+                    pre = f"[1:v]{livemod.fit_filter(size, corner=cfg.live_mode == 'pip')}[bsrc];"
+                else:
+                    pre = f"[1:v]setpts=PTS/{sp:.4f}" + ("" if b_loop else ",tpad=stop=-1:stop_mode=clone") + "[bsrc];"
                 out.parent.mkdir(parents=True, exist_ok=True)
                 tmp = out.with_name(out.stem + ".part.mp4")
                 args = FF + a_in + b_in + ["-filter_complex", pre + g, "-map", "[vo]"]

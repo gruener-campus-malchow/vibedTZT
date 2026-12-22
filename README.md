@@ -297,14 +297,14 @@ Gerät merkt sich seine Wahl; Handys und Tablets starten ohne Wahl reduziert.
   4 Zeilen bis 7); „⌨ Raster …“ stellt ein passendes Raster ein. Neue Knöpfe in einer
   Bank mit Tasten bekommen automatisch die Taste ihres Feldes.
 - **„📁 Aus Ordner“:** füllt die Bank mit allen Dateien eines Pool-Ordners (sortiert, mit
-  Dateinamen beschriftet, Audio oder Video je nach Datei). Optional: Bank vorher leeren,
+  Dateinamen beschriftet, Audio, Video oder Bild je nach Datei). Optional: Bank vorher leeren,
   Unterordner, kleinstes zur Tastatur passendes Raster, Tasten zuweisen, Bank nach dem
   Ordner benennen.
 
 ### Video-Knöpfe
 
 Ein Knopf kann ein **Audio-Sample** oder ein **Video** sein. Im Bearbeiten-Modus zeigt
-jedes leere Feld zwei Felder „♪ Audio“ und „🎞 Video“; im Editor lässt sich die Art
+jedes leere Feld zwei Felder „♪ Audio“ und „🎞 Video/Bild“; im Editor lässt sich die Art
 später umschalten. Audio-Knöpfe tragen eine matte Note im Hintergrund, Video-Knöpfe
 ein 35-mm-Filmbild. Videodateien (MP4, MOV, MKV, WebM, AVI, MPEG) kommen wie Audio in
 den Pool, werden aber nicht in den RAM geladen.
@@ -344,6 +344,22 @@ den Pool, werden aber nicht in den RAM geladen.
   `RAP_MPV_ARGS`, z. B. `RAP_MPV_ARGS="--hwdec=no" ./start.sh`.
 - Abschalten mit `--no-video`. Benötigt `mpv` und `xrandr`, optional `wmctrl` (hält die
   vorgeladenen Fenster aus Taskleiste und Alt+Tab heraus); alles installiert `./install.sh`.
+
+### Bilder
+
+Ein Video-Knopf spielt auch **Bilder** (JPG, PNG, WebP, BMP, TIFF): im Editor bei
+„🎞 Video/Bild“ einfach eine Bilddatei wählen. Der Knopf zeigt sie mit weißem Rand.
+
+- **Standzeit (s):** so lange steht das Bild. Leer (auf dem Knopf „∞“) bleibt es stehen,
+  bis es gestoppt oder ersetzt wird. Die Playlist mit „Auto“ geht nach der Standzeit
+  weiter; ohne Standzeit wartet sie auf GO.
+- Fade-in/-out gelten auf Ebene A. Mit Standzeit liegt das Fade-out an ihrem Ende.
+- Das Bild ist immer ganz zu sehen. Der Rand ist auf A schwarz, auf B durchsichtig;
+  auch transparente PNGs lassen auf B das Bild darunter durch, in jedem Mischmodus.
+- Der Server legt je Bild einmalig zwei Kopien in `data/cache/image/` an: 1920×1080 für A,
+  höchstens 3840×2160 für B. Die Ausrichtung von Handyfotos (EXIF) wird dabei angewendet.
+- Kompositionen (💾) gehen auch mit Bildern. Liegt ein Bild auf A, ist die Länge seine
+  Standzeit, sonst die Länge von B, sonst 10 s.
 
 ### Live-Ebene (Kamera, Capture-Karte, Stream)
 

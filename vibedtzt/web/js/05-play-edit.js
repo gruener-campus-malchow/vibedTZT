@@ -111,7 +111,7 @@ function createButton(row, col, kind = "audio") {
   const b = {
     id: newId(), kind, label: "", color: bankPalette(bank())[row]?.[col] ?? bank().color, file: null,
     row, col, volume: 1, speed: 1, loop: false, keep_pitch: false, overlay: true, toggle: true, fade_in: 0, fade_out: 0,
-    midi: null, hold_last_frame: false, mute: false, key: null,
+    midi: null, hold_last_frame: false, mute: false, image_time: null, key: null,
   };
   // Nutzt die Bank schon Tasten, bekommt der neue Knopf die Taste seiner Position
   const k = keyFor(row, col);
@@ -140,7 +140,7 @@ function updateFileButton(current) {
   const missing = current && !state.pool.some((f) => f.name === current);
   btn.replaceChildren(
     current
-      ? el("span", {}, dirName(current) ? el("span", { class: "dir", textContent: `${dirName(current)}/` }) : null,
+      ? el("span", {}, IMAGE_RE.test(current) ? "🖼 " : null, dirName(current) ? el("span", { class: "dir", textContent: `${dirName(current)}/` }) : null,
           baseName(current), missing ? " ⚠ fehlt im Pool" : "")
       : "📁 Datei wählen …",
   );
@@ -165,6 +165,7 @@ function fillEditor() {
   $("#ed-fade-in").value = b.fade_in;
   $("#ed-fade-out").value = b.fade_out;
   $("#ed-start").value = b.start ? +(+b.start).toFixed(3) : "";
+  $("#ed-image-time").value = b.image_time ?? "";
   $("#ed-end").value = b.end != null ? +(+b.end).toFixed(3) : "";
   $("#ed-midi-text").textContent = midiText(b.midi);
   $("#ed-key-text").textContent = b.key || "–";
@@ -175,6 +176,8 @@ function fillEditor() {
 function showKind(b) {
   const video = b.kind === "video";
   $("#editor").classList.toggle("is-video", video);
+  $("#editor").classList.toggle("is-image", isImage(b));
+  $("#ed-preload-text").textContent = isImage(b) ? "⚡ Bild vorladen" : "⚡ Video vorladen";
   $("#editor").classList.toggle("is-live", b.kind === "live");
   if (b.kind === "live") showLive(b);
   for (const k of document.querySelectorAll(".kind-switch button")) {
@@ -245,7 +248,7 @@ for (const k of document.querySelectorAll(".kind-switch button")) {
     b.kind = k.dataset.kind;
     // Datei passt nicht mehr zur Art? Dann entfernen.
     const f = b.file && state.pool.find((x) => x.name === b.file);
-    if (b.file && (!f || (f.kind || "audio") !== b.kind)) b.file = null;
+    if (b.file && (!f || !fitsKind(f, b.kind))) b.file = null;
     scheduleSave();
     render();
     fillEditor();

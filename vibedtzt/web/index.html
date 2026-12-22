@@ -44,7 +44,7 @@
           <button data-mode="complex" title="Komplex: alle Leisten und Beschriftungen">Komplex</button>
           <button id="edit-toggle" data-mode="edit" title="Bearbeiten: Knöpfe anlegen und einstellen">✎ Bearbeiten</button>
         </div>
-        <button id="pool-btn" class="edit-only" title="Medien-Pool: Audio- und Videodateien hochladen und verwalten">♫ Pool</button>
+        <button id="pool-btn" class="edit-only" title="Medien-Pool: Audio-, Video- und Bilddateien hochladen und verwalten">♫ Pool</button>
         <button id="fade-all" class="warn" title="Alle Sounds ausblenden (3 s)">Ausblenden</button>
         <button id="stop-all" class="danger" title="Alle Sounds sofort stoppen (Esc)">■ Alles stoppen</button>
       </div>
@@ -132,7 +132,7 @@
     <h2>Knopf bearbeiten</h2>
     <div class="kind-switch" role="radiogroup" aria-label="Art des Knopfs">
       <button type="button" data-kind="audio" title="Audio-Sample über die Soundkarte">♪ Audio</button>
-      <button type="button" data-kind="video" title="Video im Vollbild auf dem zweiten Bildschirm">🎞 Video</button>
+      <button type="button" data-kind="video" title="Video oder Bild im Vollbild auf dem zweiten Bildschirm">🎞 Video/Bild</button>
       <button type="button" data-kind="live" title="Live-Ebene: Kamera, Capture-Karte oder Stream über dem Video">◉ Live</button>
     </div>
     <label>Beschriftung <input id="ed-label" type="text" maxlength="60"></label>
@@ -183,7 +183,7 @@
       <p class="hint">Die Ebene liegt über dem gerade laufenden Video, ohne Video über Schwarz. Nochmal drücken schaltet sie aus, ein anderer Live-Knopf ersetzt sie. Wechselt das Video, wird die Quelle kurz neu geöffnet.</p>
       <p id="ed-live-error" class="hint error-text"></p>
     </div>
-    <div class="slider-field no-live">
+    <div class="slider-field no-live no-image">
       <div class="slider-head">
         <span>Lautstärke</span>
         <input id="ed-volume-num" type="number" min="0" max="200" step="1" inputmode="decimal" title="Lautstärke in Prozent (0–200)">
@@ -192,7 +192,7 @@
       </div>
       <input id="ed-volume" type="range" min="0" max="2" step="0.01">
     </div>
-    <div class="slider-field no-live">
+    <div class="slider-field no-live no-image">
       <div class="slider-head">
         <span>Speed</span>
         <input id="ed-speed-num" type="number" min="0.25" max="4" step="0.05" inputmode="decimal" title="Abspielgeschwindigkeit (0,25–4)">
@@ -207,7 +207,7 @@
       <p id="ed-keep-pitch-hint" class="hint hidden audio-only">Wird nach jeder Speed-Änderung kurz neu berechnet. Während des Abspielens wirkt eine Speed-Änderung erst beim nächsten Start.</p>
     </div>
     <div class="checks no-live">
-      <label class="check"><input id="ed-loop" type="checkbox"> Loop</label>
+      <label class="check no-image"><input id="ed-loop" type="checkbox"> Loop</label>
       <label class="check" id="ed-stop-others-label"><input id="ed-stop-others" type="checkbox"> <span>Andere stoppen</span></label>
       <label class="again-row" title="Was passiert, wenn man den Knopf drückt, während er spielt">Nochmal drücken
         <select id="ed-again">
@@ -218,12 +218,16 @@
           <option value="multi">＋ startet zusätzlich</option>
         </select>
       </label>
-      <label class="check video-only" title="Video ohne Ton abspielen"><input id="ed-mute" type="checkbox"> 🔇 Stumm</label>
-      <label class="check video-only" title="Am Ende bleibt das letzte Bild stehen, statt auf Schwarz zu schalten"><input id="ed-hold" type="checkbox"> Letztes Bild stehen lassen</label>
-      <label class="check video-only" title="Mit Loop: erst vorwärts, dann rückwärts, immer im Wechsel. Wird beim Laden einmalig mit ffmpeg vorbereitet."><input id="ed-pingpong" type="checkbox"> ⇄ Loop vorwärts/rückwärts</label>
-      <label class="check video-only" title="Eigenes Videofenster hält die Datei pausiert bereit: startet ohne Ladezeit, braucht etwa 50–150 MB RAM"><input id="ed-preload" type="checkbox"> ⚡ Video vorladen</label>
+      <label class="check video-only no-image" title="Video ohne Ton abspielen"><input id="ed-mute" type="checkbox"> 🔇 Stumm</label>
+      <label class="check video-only no-image" title="Am Ende bleibt das letzte Bild stehen, statt auf Schwarz zu schalten"><input id="ed-hold" type="checkbox"> Letztes Bild stehen lassen</label>
+      <label class="check video-only no-image" title="Mit Loop: erst vorwärts, dann rückwärts, immer im Wechsel. Wird beim Laden einmalig mit ffmpeg vorbereitet."><input id="ed-pingpong" type="checkbox"> ⇄ Loop vorwärts/rückwärts</label>
+      <label class="check video-only" title="Eigenes Videofenster hält die Datei pausiert bereit: startet ohne Ladezeit, braucht etwa 50–150 MB RAM"><input id="ed-preload" type="checkbox"> <span id="ed-preload-text">⚡ Video vorladen</span></label>
     </div>
-    <div class="two trim-row video-only" title="Abschnitt des Videos: Start ist auch das Vorschaubild. Gilt für Abspielen, Ebene B und gespeicherte Kompositionen.">
+    <div class="image-only">
+      <label>Standzeit (s) <input id="ed-image-time" type="number" min="0.1" max="86400" step="any" placeholder="bis gestoppt"></label>
+      <p class="hint">Leer = das Bild bleibt stehen, bis es gestoppt oder ersetzt wird.</p>
+    </div>
+    <div class="two trim-row video-only no-image" title="Abschnitt des Videos: Start ist auch das Vorschaubild. Gilt für Abspielen, Ebene B und gespeicherte Kompositionen.">
       <label>Start (s) <span class="trim-in"><input id="ed-start" type="number" min="0" step="0.04" placeholder="0">
         <button id="ed-start-now" type="button" title="Aktuelle Position des laufenden Videos übernehmen">⏱</button></span></label>
       <label>Ende (s) <span class="trim-in"><input id="ed-end" type="number" min="0" step="0.04" placeholder="Dateiende">
@@ -261,10 +265,10 @@
         <h2>Medien-Pool <span id="pool-summary" class="pool-summary"></span></h2>
         <button id="pool-x" class="icon" title="Schließen (Esc)">✕</button>
       </div>
-      <p class="hint">Gemeinsam für alle Sessions. Audio: WAV, FLAC, OGG, MP3, AIFF. Video: MP4, MOV, MKV, WebM, AVI, MPEG.</p>
+      <p class="hint">Gemeinsam für alle Sessions. Audio: WAV, FLAC, OGG, MP3, AIFF. Video: MP4, MOV, MKV, WebM, AVI, MPEG. Bild: JPG, PNG, WebP, BMP, TIFF.</p>
       <div id="upload-zone" class="upload-zone">
         <label class="upload">
-          <input id="pool-upload" type="file" multiple accept=".wav,.flac,.ogg,.oga,.mp3,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi,.mpg,.mpeg,audio/*,video/*">
+          <input id="pool-upload" type="file" multiple accept=".wav,.flac,.ogg,.oga,.mp3,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi,.mpg,.mpeg,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,audio/*,video/*">
           <span>⤒ Dateien …</span>
         </label>
         <label class="upload">
@@ -278,7 +282,7 @@
       <div class="picker-tools">
         <input id="pool-search" type="search" placeholder="Im Pool suchen …" autocomplete="off">
         <select id="pool-kind" title="Art">
-          <option value="">Alle</option><option value="audio">♪ Audio</option><option value="video">🎞 Video</option>
+          <option value="">Alle</option><option value="audio">♪ Audio</option><option value="video">🎞 Video</option><option value="image">🖼 Bild</option>
         </select>
         <label class="check"><input id="pool-unused" type="checkbox"> nur unbenutzte</label>
       </div>
@@ -297,7 +301,7 @@
         <h2>Bank aus Ordner füllen</h2>
         <button id="folder-x" class="icon" title="Schließen (Esc)">✕</button>
       </div>
-      <p class="hint">Ordner antippen: Für jede Datei entsteht ein Knopf (Audio oder Video), sortiert nach Dateiname, beschriftet mit dem Dateinamen.</p>
+      <p class="hint">Ordner antippen: Für jede Datei entsteht ein Knopf (Audio, Video oder Bild), sortiert nach Dateiname, beschriftet mit dem Dateinamen.</p>
       <div class="folder-opts">
         <label class="check"><input id="ff-clear" type="checkbox" checked> Bank vorher leeren (sonst nur freie Felder füllen)</label>
         <label class="check"><input id="ff-sub" type="checkbox"> Unterordner einbeziehen</label>
